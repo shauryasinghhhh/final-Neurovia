@@ -1,0 +1,19 @@
+# Node
+node_modules/
+dist/
+.env
+
+# Python
+backend/venv/
+backend/__pycache__/
+*.pyc
+*.db
+
+# OS
+.DS_Store
+
+backend/venv/
+backend/__pycache__/
+cognisight/
+*.db
+
