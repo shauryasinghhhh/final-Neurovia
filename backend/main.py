@@ -134,11 +134,13 @@ def submit_result(
 
 
 # ---------- INSIGHTS ----------
-
 @app.get("/insights")
-def insights(db: Session = Depends(get_db), cred: HTTPAuthorizationCredentials = Depends(security)):
+def insights(db: Session = Depends(get_db),
+             cred: HTTPAuthorizationCredentials = Depends(security)):
+
     email = decode_token(cred.credentials)
     user = db.query(User).filter(User.email == email).first()
+
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -146,37 +148,48 @@ def insights(db: Session = Depends(get_db), cred: HTTPAuthorizationCredentials =
 
     summary = {}
 
-    for test in ["reaction", "memory", "attention", "decision", "problem", "reasoning"]:
+    for test_type in ["reaction", "memory", "attention", "decision", "problem", "reasoning"]:
+
+     
         tests = db.query(TestResult).filter(
-            TestResult.user_id == user.id,
-            TestResult.test_type == test
-        ).order_by(TestResult.created_at).all()
+              TestResult.user_id == user.id,
+              TestResult.test_type == test_type,
+              TestResult.status == "completed",
+              TestResult.score.isnot(None),
+              TestResult.total > 0
+          ).order_by(TestResult.created_at).all()
+
 
         if not tests:
             continue
 
-        # ✅ SAFE score handling (prevents your crash)
-        scores = [t.score for t in tests if t.score is not None]
-        totals = [t.total for t in tests if t.total]
+       
+        total_score = sum(t.score for t in tests)
+        total_total = sum(t.total for t in tests)
+        avg_pct = (total_score / total_total) * 100
 
-        # ---- Safe Trend Calculation ----
-        if len(scores) < 2:
-            trend = "Stable"
+
+       
+         # keep simple for now
+        ratios = [t.score / t.total for t in tests]
+
+        if len(ratios) < 2:
+            trend = "Not enough data"
         else:
-            trend = (
-                "Improving" if scores[-1] > scores[0]
-                else "Declining" if scores[-1] < scores[0]
-                else "Stable"
-            )
+            change = ratios[-1] - ratios[0]
 
-        # ---- Safe Average Percentage ----
-        if scores and sum(totals) > 0:
-            avg_pct = (sum(scores) / sum(totals)) * 100
-        else:
-            avg_pct = 0
+            if change > 0.05:
+                 trend = "Improving"
+            elif change < -0.05:
+                 trend = "Declining"
+            else:
+                 trend = "Stable"
 
-        summary[test] = {
+
+        summary[test_type] = {               # ✅ FIXED
             "attempts": len(tests),
+            # "attempts": sum(1 for t in tests if t.status == "completed"),
+
             "average_score": round(avg_pct, 2),
             "trend": trend,
             "status": (
@@ -184,23 +197,101 @@ def insights(db: Session = Depends(get_db), cred: HTTPAuthorizationCredentials =
                 else "Moderate" if avg_pct >= 40
                 else "Needs Attention"
             ),
-            "is_anomaly": user_anomalies.get(test, {}).get("is_anomaly", False)
+            "is_anomaly": user_anomalies.get(test_type, {}).get("is_anomaly", False)
         }
 
-        if test == "reaction":
-            summary[test].update({
+        if test_type == "reaction":
+            summary[test_type].update({
                 "avg_reaction_ms": tests[-1].avg_reaction_ms,
                 "consistency": tests[-1].consistency,
                 "fatigue_index": tests[-1].fatigue_index
             })
 
-        if test == "memory":
-            summary[test].update({
+        if test_type == "memory":
+            summary[test_type].update({      # ✅ FIXED (was test)
                 "recall_drop": tests[-1].recall_drop,
                 "learning_rate": tests[-1].learning_rate
             })
 
     return summary
+
+# @app.get("/insights")
+# def insights(db: Session = Depends(get_db), cred: HTTPAuthorizationCredentials = Depends(security)):
+#     email = decode_token(cred.credentials)
+#     user = db.query(User).filter(User.email == email).first()
+#     if not user:
+#         raise HTTPException(status_code=404, detail="User not found")
+
+#     user_anomalies = analyze_user(user.id)
+
+#     summary = {}
+
+#     for test_type in ["reaction", "memory", "attention", "decision", "problem", "reasoning"]:
+#         tests = db.query(TestResult).filter(
+#             TestResult.user_id == user.id,
+#             TestResult.test_type == test
+#         ).order_by(TestResult.created_at).all()
+
+#         if not tests:
+#             continue
+
+        # ✅ SAFE score handling (prevents your crash)
+        # scores = [t.score for t in tests if t.score is not None]
+        # totals = [t.total for t in tests if t.total]
+
+        # ---- Safe Trend Calculation ----
+        # if len(scores) < 2:
+        #     trend = "Stable"
+        # else:
+        #     trend = (
+        #         "Improving" if scores[-1] > scores[0]
+        #         else "Declining" if scores[-1] < scores[0]
+        #         else "Stable"
+        #     )
+
+        # ---- Safe Average Percentage ----
+        # if scores and sum(totals) > 0:
+        #     avg_pct = (sum(scores) / sum(totals)) * 100
+        # else:
+        #     avg_pct = 0
+    #     valid = [
+    #         t for t in test_type
+    #         if t.score is not None and t.total and t.total > 0
+    #     ]
+    #     if valid:
+            
+    #         total_score = sum(t.score for t in valid)
+    #         total_total = sum(t.total for t in valid)
+    #         avg_pct = (total_score / total_total) * 100
+    #     else:
+    #         avg_pct = 0
+
+    #     summary[test_type] = {
+    #         "attempts": len(tests),
+    #         "average_score": round(avg_pct, 2),
+    #         "trend": trend,
+    #         "status": (
+    #             "Excellent" if avg_pct >= 70
+    #             else "Moderate" if avg_pct >= 40
+    #             else "Needs Attention"
+    #         ),
+    #         "is_anomaly": user_anomalies.get(test_type, {}).get("is_anomaly", False)
+    #     }
+
+    #     if test_type == "reaction":
+    #         summary[test_type].update({
+    #             "avg_reaction_ms": tests[-1].avg_reaction_ms,
+    #             "consistency": tests[-1].consistency,
+    #             "fatigue_index": tests[-1].fatigue_index
+    #         })
+
+    #     if test_type == "memory":
+    #         summary[test].update({
+    #             "recall_drop": tests[-1].recall_drop,
+    #             "learning_rate": tests[-1].learning_rate
+    #         })
+
+    # return summary
 
 @app.get("/results")
 def get_results(db: Session = Depends(get_db),
@@ -252,6 +343,8 @@ def analytics(db: Session = Depends(get_db),
             completed[x.test_type] += 1
         elif x.status == "dropped":
             dropped[x.test_type] += 1
+    
+
 
 
 
@@ -384,37 +477,37 @@ def ai_prediction_test(db: Session = Depends(get_db)):
         return {"prediction": "Likely to Improve"}
 
 
-@app.get("/ai/reaction-insight")
-def reaction_insight(db: Session = Depends(get_db),
-                     cred: HTTPAuthorizationCredentials = Depends(security)):
+# @app.get("/ai/reaction-insight")
+# def reaction_insight(db: Session = Depends(get_db),
+#                      cred: HTTPAuthorizationCredentials = Depends(security)):
 
-    email = decode_token(cred.credentials)
-    user = db.query(User).filter(User.email == email).first()
+#     email = decode_token(cred.credentials)
+#     user = db.query(User).filter(User.email == email).first()
 
-    tests = db.query(TestResult)\
-        .filter(TestResult.user_id == user.id,
-                TestResult.test_type == "reaction")\
-        .order_by(TestResult.created_at.desc())\
-        .limit(10).all()
+#     tests = db.query(TestResult)\
+#         .filter(TestResult.user_id == user.id,
+#                 TestResult.test_type == "reaction")\
+#         .order_by(TestResult.created_at.desc())\
+#         .limit(10).all()
 
-    feats = reaction_features(tests)
+#     feats = reaction_features(tests)
 
-    if not feats:
-        return {"insight": "Not enough data yet"}
+#     if not feats:
+#         return {"insight": "Not enough data yet"}
 
-    if feats["trend"] < 0:
-        msg = "Your reaction speed is getting slower."
-    else:
-        msg = "Your reaction speed is improving."
+#     if feats["trend"] < 0:
+#         msg = "Your reaction speed is getting slower."
+#     else:
+#         msg = "Your reaction speed is improving."
 
-    if feats["stability"] > 120:
-        msg += " Consistency is low — fatigue may be affecting performance."
+#     if feats["stability"] > 120:
+#         msg += " Consistency is low — fatigue may be affecting performance."
 
-    return {
-        "insight": msg,
-        "avg_speed": feats["avg_speed"],
-        "stability": feats["stability"]
-    }
+#     return {
+#         "insight": msg,
+#         "avg_speed": feats["avg_speed"],
+#         "stability": feats["stability"]
+#     }
 @app.get("/ai/decision-insight")
 def decision_insight(
     db: Session = Depends(get_db),
@@ -478,32 +571,67 @@ def decision_insight(
         "avg_impulsivity": round(avg_imp, 2),
         "avg_risk_bias": round(avg_risk, 2) if avg_risk is not None else None
     }
-
 @app.get("/ai/overall-health")
-def overall_health(db: Session = Depends(get_db),
-                   cred: HTTPAuthorizationCredentials = Depends(security)):
+def overall_health(
+    db: Session = Depends(get_db),
+    cred: HTTPAuthorizationCredentials = Depends(security)
+):
 
     email = decode_token(cred.credentials)
     user = db.query(User).filter(User.email == email).first()
 
-    tests = db.query(TestResult)\
-        .filter(TestResult.user_id == user.id, TestResult.total > 0)\
-        .order_by(TestResult.created_at.desc())\
-        .limit(10).all()
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid user")
+
+    tests = (
+        db.query(TestResult)
+        .filter(TestResult.user_id == user.id, TestResult.total > 0)
+        .order_by(TestResult.created_at.desc())
+        .limit(10)
+        .all()
+    )
 
     feats = overall_features(tests)
 
     if not feats:
         return {"status": "Not enough data"}
 
-    pred = safe_predict(feats)
+    # ✅ FIX — unpack both values
+    pred, confidence = safe_predict(feats)
 
     health = int(feats[0] * 100)
 
     return {
         "cognitive_health": health,
-        "prediction": "Likely to Improve" if pred == 1 else "Risk of Decline"
+        "prediction": "Likely to Improve" if pred == 1 else "Risk of Decline",
+        "confidence": round(confidence * 100, 2)
     }
+
+# @app.get("/ai/overall-health")
+# def overall_health(db: Session = Depends(get_db),
+#                    cred: HTTPAuthorizationCredentials = Depends(security)):
+
+#     email = decode_token(cred.credentials)
+#     user = db.query(User).filter(User.email == email).first()
+
+#     tests = db.query(TestResult)\
+#         .filter(TestResult.user_id == user.id, TestResult.total > 0)\
+#         .order_by(TestResult.created_at.desc())\
+#         .limit(10).all()
+
+#     feats = overall_features(tests)
+
+#     if not feats:
+#         return {"status": "Not enough data"}
+
+#     pred = safe_predict(feats)
+
+#     health = int(feats[0] * 100)
+
+#     return {
+#         "cognitive_health": health,
+#         "prediction": "Likely to Improve" if pred == 1 else "Risk of Decline"
+#     }
 # ---------- PER-TEST AI INSIGHTS ----------
 
 @app.get("/ai/reaction-insight")
@@ -835,3 +963,253 @@ def drop_test(
     db.commit()
 
     return {"status": "dropped"}
+# =========================================================
+# 🔥 REGENERATIVE TASK GENERATORS (NEW - ADD ONLY)
+# =========================================================
+
+import random
+
+
+MEMORY_POOL = [
+    "She finished the report before the meeting started.",
+    "He locked the door after leaving the office.",
+    "They booked the tickets using their credit card.",
+    "The manager approved the budget yesterday.",
+    "She saved the file before shutting down.",
+    "The cat jumped onto the window sill.",
+    "We packed the bags before sunrise.",
+    "He answered the phone quickly.",
+    "They crossed the bridge carefully.",
+    "She watered the plants every morning.",
+    "The child opened the colorful umbrella.",
+    "They arranged the books on the shelf."
+]
+
+
+@app.get("/task/memory")
+def generate_memory_task():
+    chosen = random.sample(MEMORY_POOL, 5)
+
+    sentences = []
+    for s in chosen:
+        last = s.strip(".").split()[-1].lower()
+
+        sentences.append({
+            "text": s,
+            "last": last
+        })
+
+    return {"sentences": sentences}
+# =========================================================
+# ATTENTION TASK GENERATOR
+# =========================================================
+
+SYMBOLS = ["△","○","■","◆","✚"]
+TARGETS = ["■","◆"]
+SIZE = 6
+
+
+@app.get("/task/attention")
+def generate_attention_task():
+    grid = [random.choice(SYMBOLS) for _ in range(SIZE * SIZE)]
+
+    return {
+        "grid": grid,
+        "targets": TARGETS,
+        "size": SIZE
+    }
+# =========================================================
+# LEVEL 3 — RISK GAMBLING DECISION TASK
+# =========================================================
+
+import random
+
+@app.get("/task/decision")
+def generate_decision_task():
+    tasks = []
+
+    for _ in range(6):
+        safe = random.randint(200, 500)
+
+        prob = random.choice([30, 40, 50, 60])
+
+        risky_reward = random.randint(700, 1500)
+
+        tasks.append({
+            "safe_text": f"Guaranteed ₹{safe}",
+            "risky_text": f"{prob}% chance to win ₹{risky_reward}",
+            "prob": prob,
+            "safe": safe,
+            "risky": risky_reward
+        })
+
+    random.shuffle(tasks)
+
+    return {"choices": tasks}
+@app.get("/task/reasoning")
+def generate_reasoning_task():
+
+    questions = []
+
+    for _ in range(6):
+
+        start = random.randint(1, 5)
+        step = random.randint(2, 6)
+
+        seq = [start + i*step for i in range(4)]
+        answer = start + 4*step
+
+        options = [answer,
+                   answer + random.randint(1,5),
+                   answer - random.randint(1,5),
+                   answer + random.randint(6,10)]
+
+        random.shuffle(options)
+
+        questions.append({
+            "sequence": seq,
+            "options": options,
+            "answer": answer
+        })
+
+    return {"questions": questions}
+# ===============================
+# DEMOGRAPHIC INSIGHTS (NEW)
+# ===============================
+
+# ===============================
+# DEMOGRAPHIC INSIGHTS (FIXED VERSION)
+# ===============================
+# ===============================
+# DEMOGRAPHIC INSIGHTS (FIXED + WEIGHTED)
+# ===============================
+
+@app.get("/demographic-insights")
+def demographic_insights(db: Session = Depends(get_db)):
+
+    users = db.query(User).all()
+
+    tests = db.query(TestResult)\
+        .filter(
+            TestResult.total > 0,
+            TestResult.score.isnot(None),
+            TestResult.status == "completed"
+        ).all()
+
+    # -------------------------
+    # SMART COLLECTOR (weighted avg)
+    # -------------------------
+    def collect(user_ids, test_type):
+
+        group_tests = [
+            t for t in tests
+            if t.user_id in user_ids and t.test_type == test_type
+        ]
+
+        if len(group_tests) < 1:
+            return None
+
+        total_score = sum(t.score for t in group_tests)
+        total_total = sum(t.total for t in group_tests)
+
+        if total_total == 0:
+            return 0
+
+        return round((total_score / total_total) * 100, 2)
+
+
+    # -------------------------
+    # AGE GROUPS
+    # -------------------------
+    age_groups = {
+        "18-22": [],
+        "23-30": [],
+        "31-40": [],
+        "40+": []
+    }
+
+    for u in users:
+        if not u.age:
+            continue
+
+        if 18 <= u.age <= 22:
+            age_groups["18-22"].append(u.id)
+        elif 23 <= u.age <= 30:
+            age_groups["23-30"].append(u.id)
+        elif 31 <= u.age <= 40:
+            age_groups["31-40"].append(u.id)
+        else:
+            age_groups["40+"].append(u.id)
+
+    age_result = {}
+
+    for g, ids in age_groups.items():
+        age_result[g] = {
+            "reaction": collect(ids, "reaction"),
+            "memory": collect(ids, "memory"),
+            "attention": collect(ids, "attention"),
+            "reasoning": collect(ids, "reasoning"),
+            "problem": collect(ids, "problem"),
+            "decision": collect(ids, "decision"),
+            "users": len(ids)
+        }
+
+
+    # -------------------------
+    # GENDER GROUPS
+    # -------------------------
+    gender_groups = {}
+
+    for u in users:
+        if not u.gender:
+            continue
+        gender_groups.setdefault(u.gender, []).append(u.id)
+
+    gender_result = {}
+
+    for g, ids in gender_groups.items():
+        gender_result[g] = {
+            "reaction": collect(ids, "reaction"),
+            "memory": collect(ids, "memory"),
+            "attention": collect(ids, "attention"),
+            "reasoning": collect(ids, "reasoning"),
+            "problem": collect(ids, "problem"),
+            "decision": collect(ids, "decision"),
+            "users": len(ids)
+        }
+
+
+    # -------------------------
+    # EDUCATION GROUPS
+    # -------------------------
+    education_groups = {}
+
+    for u in users:
+        if not u.education_level:
+            continue
+        education_groups.setdefault(u.education_level, []).append(u.id)
+
+    education_result = {}
+
+    for g, ids in education_groups.items():
+        education_result[g] = {
+            "reaction": collect(ids, "reaction"),
+            "memory": collect(ids, "memory"),
+            "attention": collect(ids, "attention"),
+            "reasoning": collect(ids, "reasoning"),
+            "problem": collect(ids, "problem"),
+            "decision": collect(ids, "decision"),
+            "users": len(ids)
+        }
+
+
+    # -------------------------
+    # RETURN ALL GROUPS
+    # -------------------------
+    return {
+        "age_groups": age_result,
+        "gender_groups": gender_result,
+        "education_groups": education_result
+    }
+
+

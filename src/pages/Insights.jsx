@@ -1,6 +1,16 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+  CartesianGrid
+} from "recharts";
 
 export default function Insights() {
   const navigate = useNavigate();
@@ -9,7 +19,62 @@ export default function Insights() {
   const [mode, setMode] = useState(null);
   const [lastTestAI, setLastTestAI] = useState(null);
   const [aiPrediction, setAiPrediction] = useState(null);
+  const [demo, setDemo] = useState(null);
+  // 🔥 prepare demographic chart data (3 tests only)
+  const ageChartData = demo
 
+  ? Object.entries(demo.age_groups).map(([group, stats]) => ({
+      group,
+      reaction: stats.reaction ?? 0,
+memory: stats.memory ?? 0,
+attention: stats.attention ?? 0,
+decision: stats.decision ?? 0,
+problem: stats.problem ?? 0,
+reasoning: stats.reasoning ?? 0
+
+    }))
+  : [];
+  // 🔥 Gender chart
+const genderChartData = demo
+  ? Object.entries(demo.gender_groups || {}).map(([group, stats]) => ({
+      group,
+      reaction: stats.reaction ?? 0,
+memory: stats.memory ?? 0,
+attention: stats.attention ?? 0,
+decision: stats.decision ?? 0,
+problem: stats.problem ?? 0,
+reasoning: stats.reasoning ?? 0
+
+    }))
+  : [];
+
+// 🔥 Education chart
+const educationChartData = demo
+  ? Object.entries(demo.education_groups || {}).map(([group, stats]) => ({
+      group,
+      reaction: stats.reaction ?? 0,
+memory: stats.memory ?? 0,
+attention: stats.attention ?? 0,
+decision: stats.decision ?? 0,
+problem: stats.problem ?? 0,
+reasoning: stats.reasoning ?? 0
+
+    }))
+  : [];
+
+
+
+  // useEffect(() => {
+  //   const token = localStorage.getItem("token")?.replace(/"/g,"");
+  
+  //   axios.get("http://127.0.0.1:8000/demographic-insights", {
+  //     headers: { Authorization: `Bearer ${token}` }
+  //   })
+  //   .then(res => setDemo(res.data))
+  //   .catch(console.error);
+  
+  // }, []);
+  
 
   useEffect(() => {
     const fetchInsights = async () => {
@@ -25,6 +90,14 @@ export default function Insights() {
           headers: { Authorization: `Bearer ${token}` }
         });
         setData(res.data);// ALSO fetch latest test AI automatically
+        const demoRes = await axios.get(
+          "http://127.0.0.1:8000/demographic-insights",
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        
+        setDemo(demoRes.data);
+        console.log(demoRes.data);
+        
         const fetchLatestAI = async () => {
           const token = localStorage.getItem("token")?.replace(/"/g, "");
           const resResults = await axios.get("http://127.0.0.1:8000/results", {
@@ -359,7 +432,8 @@ if (latest) {
 
         <div
           key={test}
-          className="rounded-xl border border-slate-200 p-4 bg-slate-50"
+          className="rounded-2xl border border-slate-200 p-5 bg-white shadow-sm hover:shadow-md transition"
+
         >
           <h3 className="font-semibold capitalize mb-2">{test}</h3>
 
@@ -421,6 +495,88 @@ if (latest) {
           <Card key={test} name={test} stats={stats} />
         ))}
       </div>
+      
+      {/* ================= DEMOGRAPHIC CHARTS ================= */}
+{demo && (
+  <>
+    {/* ================= AGE ================= */}
+    <div className="bg-white p-8 rounded-2xl shadow-md border border-slate-200 mb-12">
+      <h2 className="text-xl font-bold mb-1">
+        📊 Population Cognitive Performance by Age
+      </h2>
+      <p className="text-sm text-slate-500 mb-6">
+        Aggregated averages across all users (not personal scores)
+      </p>
+
+      <ResponsiveContainer width="100%" height={300}>
+        <BarChart data={ageChartData} barCategoryGap="25%">
+          <CartesianGrid strokeDasharray="3 3" />
+          <XAxis dataKey="group" />
+          <YAxis />
+          <Tooltip />
+          <Legend iconType="circle" />
+
+          <Bar dataKey="reaction" fill="#f43f5e" radius={[6,6,0,0]} />
+          <Bar dataKey="memory" fill="#8b5cf6" radius={[6,6,0,0]} />
+          <Bar dataKey="attention" fill="#0ea5e9" radius={[6,6,0,0]} />
+          <Bar dataKey="decision" fill="#f59e0b" radius={[6,6,0,0]} />
+          <Bar dataKey="problem" fill="#10b981" radius={[6,6,0,0]} />
+          <Bar dataKey="reasoning" fill="#6366f1" radius={[6,6,0,0]} />
+        </BarChart>
+      </ResponsiveContainer>
     </div>
-  );
+
+
+    {/* ================= GENDER ================= */}
+    <div className="bg-white p-8 rounded-2xl shadow-md border border-slate-200 mb-12">
+      <h2 className="text-xl font-bold mb-6">
+        👫 Cognitive Performance by Gender
+      </h2>
+
+      <ResponsiveContainer width="100%" height={300}>
+        <BarChart data={genderChartData} barCategoryGap="25%">
+          <CartesianGrid strokeDasharray="3 3" />
+          <XAxis dataKey="group" />
+          <YAxis />
+          <Tooltip />
+          <Legend iconType="circle" />
+
+          <Bar dataKey="reaction" fill="#f43f5e" radius={[6,6,0,0]} />
+          <Bar dataKey="memory" fill="#8b5cf6" radius={[6,6,0,0]} />
+          <Bar dataKey="attention" fill="#0ea5e9" radius={[6,6,0,0]} />
+          <Bar dataKey="decision" fill="#f59e0b" radius={[6,6,0,0]} />
+          <Bar dataKey="problem" fill="#10b981" radius={[6,6,0,0]} />
+          <Bar dataKey="reasoning" fill="#6366f1" radius={[6,6,0,0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+
+
+    {/* ================= EDUCATION ================= */}
+    <div className="bg-white p-8 rounded-2xl shadow-md border border-slate-200 mb-12">
+      <h2 className="text-xl font-bold mb-6">
+        🎓 Cognitive Performance by Education Level
+      </h2>
+
+      <ResponsiveContainer width="100%" height={300}>
+        <BarChart data={educationChartData} barCategoryGap="25%">
+          <CartesianGrid strokeDasharray="3 3" />
+          <XAxis dataKey="group" />
+          <YAxis />
+          <Tooltip />
+          <Legend iconType="circle" />
+
+          <Bar dataKey="reaction" fill="#f43f5e" radius={[6,6,0,0]} />
+          <Bar dataKey="memory" fill="#8b5cf6" radius={[6,6,0,0]} />
+          <Bar dataKey="attention" fill="#0ea5e9" radius={[6,6,0,0]} />
+          <Bar dataKey="decision" fill="#f59e0b" radius={[6,6,0,0]} />
+          <Bar dataKey="problem" fill="#10b981" radius={[6,6,0,0]} />
+          <Bar dataKey="reasoning" fill="#6366f1" radius={[6,6,0,0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  </>
+)}
+</div>
+);
 }

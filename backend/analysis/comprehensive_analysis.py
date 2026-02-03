@@ -29,11 +29,11 @@ def analyze_user(user_id: int):
 
         # --------- NEW: ANOMALY DETECTION (SAFE ADDITION) ---------
         is_anomaly = False
-        if len(arr) >= 10:
+        if len(arr) >= 5:
             mean_val = np.mean(arr)
             std_val = np.std(arr) + 1e-6   # avoid divide-by-zero
             z_score = (arr[-1] - mean_val) / std_val
-            if abs(z_score) > 2:  # more than 2 std deviations away
+            if abs(z_score) > 1.5:  # more than 2 std deviations away
                 is_anomaly = True
         # ----------------------------------------------------------
 

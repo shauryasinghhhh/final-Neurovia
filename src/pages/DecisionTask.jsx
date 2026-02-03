@@ -1,26 +1,63 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import axios from "axios";
+const START_API = "http://127.0.0.1:8000/start-test";
+const DROP_API = "http://127.0.0.1:8000/drop-test";
+
 
 const API = "http://127.0.0.1:8000/submit-result";
 
-const CHOICES = [
-  { now: 200, later: 500, days: 7 },
-  { now: 300, later: 700, days: 14 },
-  { now: 400, later: 1000, days: 30 },
-  { now: 250, later: 800, days: 21 },
-  { now: 350, later: 900, days: 28 }
-];
+
 
 export default function DecisionTask() {
   const navigate = useNavigate();
   const [index, setIndex] = useState(0);
-  const [delayed, setDelayed] = useState(0);
-  const [immediate, setImmediate] = useState(0);
+  const [choices, setChoices] = useState([]);
+const [safeCount, setSafeCount] = useState(0);
+const [riskyCount, setRiskyCount] = useState(0);
+const startedRef = useRef(false);
+
   const [timer, setTimer] = useState(12);
   const [finished, setFinished] = useState(false);
+  useEffect(() => {
+    if (startedRef.current) return;
+    startedRef.current = true;
+  
+    const token = localStorage.getItem("token")?.replace(/"/g,"");
+  
+    const init = async () => {
+      await axios.post(
+        START_API,
+        { test_type: "decision" },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+  
+      // 🔥 fetch Level-3 tasks
+      const res = await axios.get(
+        "http://127.0.0.1:8000/task/decision",
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+  
+      setChoices(res.data.choices);
+    };
+  
+    init();
+  
+    return () => {
+      if (!finished) {
+        axios.post(
+          DROP_API,
+          { test_type: "decision" },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+      }
+    };
+  }, []);
+  
+  
 
   useEffect(() => {
     if (finished) return;
@@ -29,20 +66,21 @@ export default function DecisionTask() {
     return () => clearInterval(interval);
   }, [timer, finished]);
 
-  const chooseNow = () => {
+  const chooseSafe = () => {
     if (finished) return;
-    setImmediate(i => i + 1);
+    setSafeCount(s => s + 1);
     next();
   };
-
-  const chooseLater = () => {
+  
+  const chooseRisky = () => {
     if (finished) return;
-    setDelayed(d => d + 1);
+    setRiskyCount(r => r + 1);
     next();
   };
+  
 
   const next = () => {
-    if (index < CHOICES.length - 1) setIndex(i => i + 1);
+    if (index < choices.length - 1) setIndex(i => i + 1);
     else submitTest();
   };
 
@@ -50,10 +88,10 @@ export default function DecisionTask() {
     if (finished) return;
     setFinished(true);
 
-    const total = delayed + immediate || 1;
+    const total = safeCount + riskyCount || 1;
 
-    const impulsivity = Number((immediate / total).toFixed(2));
-    const riskBias = Number((delayed / total).toFixed(2));
+const riskBias = Number((riskyCount / total).toFixed(2));
+const impulsivity = Number((riskyCount / total).toFixed(2));
 
     const token = localStorage.getItem("token")?.replace(/"/g,"");
 
@@ -62,7 +100,7 @@ export default function DecisionTask() {
         API,
         {
           test_type: "decision",
-          score: delayed,
+          score: riskyCount,
           total: total,
           duration_ms: (12 - timer) * 1000,
           impulsivity_index: impulsivity,
@@ -78,7 +116,9 @@ export default function DecisionTask() {
     }
   };
 
-  const cur = CHOICES[index];
+  const cur = choices[index];
+  if (choices.length === 0)
+  return <div className="pt-28 text-center">Loading task...</div>;
 
   return (
     <>
@@ -96,15 +136,33 @@ export default function DecisionTask() {
           <p className="mb-4">Choose the option you genuinely prefer.</p>
 
           {!finished && (
-            <div className="grid grid-cols-2 gap-6">
-              <button onClick={chooseNow} className="bg-red-500 text-white py-4 rounded text-lg">
-                ₹{cur.now} Today
-              </button>
-              <button onClick={chooseLater} className="bg-green-500 text-white py-4 rounded text-lg">
-                ₹{cur.later} in {cur.days} days
-              </button>
-            </div>
-          )}
+  <>
+    <div className="grid grid-cols-2 gap-6">
+      <button
+        onClick={chooseSafe}
+        className="bg-blue-500 text-white py-4 rounded text-lg"
+      >
+        {cur.safe_text}
+      </button>
+
+      <button
+        onClick={chooseRisky}
+        className="bg-orange-500 text-white py-4 rounded text-lg"
+      >
+        {cur.risky_text}
+      </button>
+    </div>
+
+    {/* ✅ NEW SUBMIT BUTTON */}
+    <button
+      onClick={submitTest}
+      className="mt-6 bg-indigo-600 text-white px-6 py-2 rounded-lg hover:bg-indigo-700"
+    >
+      Submit Test
+    </button>
+  </>
+)}
+
 
           {finished && (
             <p className="text-xl text-green-600 mt-6 font-semibold">

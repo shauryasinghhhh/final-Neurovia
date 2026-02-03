@@ -105,8 +105,13 @@ export default function Home() {
           </div>
 
           <p className="mt-8 text-xs text-slate-400">
-            RV College of Engineering – AIML Department
-          </p>
+  RV College of Engineering – AIML Department
+</p>
+
+<p className="mt-2 text-sm text-indigo-300 font-medium">
+  Developed by Shaurya Singh & Shreya Mohan
+</p>
+
         </div>
       </div>
 

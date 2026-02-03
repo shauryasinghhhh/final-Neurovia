@@ -1,13 +1,19 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import axios from "axios";
 
+
+
+const START_API = "http://127.0.0.1:8000/start-test";
+const DROP_API = "http://127.0.0.1:8000/drop-test";
+
 const API = "http://127.0.0.1:8000/submit-result";
-const SYMBOLS = ["△","○","■","◆","✚"];
-const TARGETS = ["■","◆"];
-const SIZE = 6;
+// const SYMBOLS = ["△","○","■","◆","✚"];
+// const TARGETS = ["■","◆"];
+// const SIZE = 6;
 
 export default function AttentionTask() {
   const navigate = useNavigate();
@@ -15,8 +21,73 @@ export default function AttentionTask() {
   const [clicked, setClicked] = useState([]);
   const [timer, setTimer] = useState(12);
   const [finished, setFinished] = useState(false);
+  const [targets, setTargets] = useState([]);
+  const startedRef = useRef(false);
+  const [size, setSize] = useState(6);
 
-  useEffect(() => generateGrid(), []);
+
+  // useEffect(() => {
+  //   generateGrid();
+  
+  //   const token = localStorage.getItem("token")?.replace(/"/g,"");
+  
+  //   axios.post(
+  //     START_API,
+  //     { test_type: "attention" },
+  //     { headers: { Authorization: `Bearer ${token}` } }
+  //   );
+  
+  //   return () => {
+  //     // drop ONLY if not finished
+  //     if (!finished) {
+  //       axios.post(
+  //         DROP_API,
+  //         { test_type: "attention" },
+  //         { headers: { Authorization: `Bearer ${token}` } }
+  //       );
+  //     }
+  //   };
+  // }, []);
+  useEffect(() => {
+    // ✅ prevent double start in React StrictMode
+    if (startedRef.current) return;
+    startedRef.current = true;
+  
+    const token = localStorage.getItem("token")?.replace(/"/g,"");
+  
+  
+    const init = async () => {
+      await axios.post(
+        START_API,
+        { test_type: "attention" },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+  
+      // 🔥 fetch regenerative grid
+      const res = await axios.get(
+        "http://127.0.0.1:8000/task/attention",
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+  
+      setGrid(res.data.grid);
+      setTargets(res.data.targets);
+      setSize(res.data.size);
+    };
+  
+    init();
+  
+    return () => {
+      if (!finished) {
+        axios.post(
+          DROP_API,
+          { test_type: "attention" },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+      }
+    };
+  }, []);
+  
+  
 
   useEffect(() => {
     if (finished) return;
@@ -25,12 +96,12 @@ export default function AttentionTask() {
     return () => clearInterval(interval);
   }, [timer, finished]);
 
-  const generateGrid = () => {
-    const arr = Array(SIZE * SIZE)
-      .fill()
-      .map(() => SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)]);
-    setGrid(arr);
-  };
+  // const generateGrid = () => {
+  //   const arr = Array(SIZE * SIZE)
+  //     .fill()
+  //     .map(() => SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)]);
+  //   setGrid(arr);
+  // };
 
   const handleClick = (i) => {
     if (finished || clicked.includes(i)) return;
@@ -44,8 +115,9 @@ export default function AttentionTask() {
     let hits = 0, misses = 0;
 
     grid.forEach((v, i) => {
-      if (TARGETS.includes(v) && clicked.includes(i)) hits++;
-      if (TARGETS.includes(v) && !clicked.includes(i)) misses++;
+      if (targets.includes(v)
+      && clicked.includes(i)) hits++;
+      if (targets.includes(v) && !clicked.includes(i)) misses++;
     });
 
     const token = localStorage.getItem("token")?.replace(/"/g,"");
@@ -70,6 +142,8 @@ export default function AttentionTask() {
       console.error(err);
     }
   };
+  if (grid.length === 0) return <div className="pt-28 text-center">Loading task...</div>;
+
 
   return (
     <>

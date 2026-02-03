@@ -11,71 +11,102 @@ const SUBMIT_API = "http://127.0.0.1:8000/submit-result";
 
 
 
-const SENTENCES = [
-  { text: "She finished the report before the meeting started.", last: "started" },
-  { text: "He locked the door after leaving the office.", last: "office" },
-  { text: "They booked the tickets using their credit card.", last: "card" },
-  { text: "The manager approved the budget yesterday.", last: "yesterday" },
-  { text: "She saved the file before shutting down.", last: "down" }
-];
+
+
+// const SENTENCES = [
+//   { text: "She finished the report before the meeting started.", last: "started" },
+//   { text: "He locked the door after leaving the office.", last: "office" },
+//   { text: "They booked the tickets using their credit card.", last: "card" },
+//   { text: "The manager approved the budget yesterday.", last: "yesterday" },
+//   { text: "She saved the file before shutting down.", last: "down" }
+// ];
+
 
 export default function MemoryTask() {
   const navigate = useNavigate();
+
+  const [sentences, setSentences] = useState([]);
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState([]);
   const [phase, setPhase] = useState("read");
   const [timer, setTimer] = useState(20);
   const [finished, setFinished] = useState(false);
+
   const hasSubmitted = useRef(false);
+  const startedRef = useRef(false);   // ✅ keep all hooks together
 
-
-  const startedRef = useRef(false);
-
-useEffect(() => {
-  if (startedRef.current) return;
-  startedRef.current = true;
-
-  const token = localStorage.getItem("token")?.replace(/"/g, "");
-
-  axios.post(
-    START_API,
-    { test_type: "memory" },
-    { headers: { Authorization: `Bearer ${token}` } }
-  );
-
-  return () => {
-    if (!hasSubmitted.current) {
-      axios.post(
-        DROP_API,
-        { test_type: "memory" },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-    }
-  };
-}, []);
+  // ✅ AFTER ALL HOOKS
+ 
 
   
 
   useEffect(() => {
-    if (finished) return;
+    if (startedRef.current) return;
+    startedRef.current = true;
+  
+    const token = localStorage.getItem("token")?.replace(/"/g, "");
+  
+    const init = async () => {
+      try {
+        // start test (same as before)
+        await axios.post(
+          START_API,
+          { test_type: "memory" },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+  
+        // 🔥 NEW → fetch regenerative sentences
+        const res = await axios.get(
+          "http://127.0.0.1:8000/task/memory",
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+  
+        setSentences(res.data.sentences);
+      } catch (err) {
+        console.error("Failed to load memory task", err);
+      }
+    };
+  
+    init();
+  
+    return () => {
+      if (!hasSubmitted.current) {
+        axios.post(
+          DROP_API,
+          { test_type: "memory" },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+      }
+    };
+  }, []);
+  
 
-    if (timer <= 0 && phase === "recall") {
-      submitRecall();
-      return;
-    }
+  
 
-    const interval = setInterval(() => setTimer(t => t - 1), 1000);
-    return () => clearInterval(interval);
-  }, [timer, finished, phase]);
+useEffect(() => {
+  if (finished || phase !== "recall") return;
+
+  if (timer <= 0) {
+    submitRecall();
+    return;
+  }
+
+  const interval = setInterval(() => setTimer(t => t - 1), 1000);
+  return () => clearInterval(interval);
+}, [timer, finished, phase]);
+
 
   const next = () => {
-    if (step < SENTENCES.length - 1) {
+    if (step < sentences.length - 1)
+ {
       setStep(s => s + 1);
     } else {
       setPhase("recall");
       setTimer(20);
     }
   };
+
+
 
   const submitRecall = async () => {
     if (hasSubmitted.current) return;
@@ -87,10 +118,11 @@ useEffect(() => {
 
     let correct = 0;
     answers.forEach((a, i) => {
-      if (a && a.toLowerCase() === SENTENCES[i].last) correct++;
+      if (a && a.toLowerCase() === sentences[i]?.last)correct++;
+ 
     });
 
-    const total = SENTENCES.length;
+    const total = sentences.length;
     const duration = (20 - timer) * 1000;
     const token = localStorage.getItem("token")?.replace(/"/g, "");
 
@@ -137,7 +169,8 @@ await axios.post(
 
           {phase === "read" && (
             <>
-              <p className="text-lg mb-6">{SENTENCES[step].text}</p>
+              <p className="text-lg mb-6">{sentences[step]?.text}</p>
+
               <button onClick={next} className="bg-indigo-600 text-white px-6 py-2 rounded">
                 Next
               </button>
@@ -147,7 +180,7 @@ await axios.post(
           {phase === "recall" && !finished && (
             <>
               <p className="mb-4">Type the last word of each sentence:</p>
-              {SENTENCES.map((_, i) => (
+              {sentences.map((_, i) => (
                 <input
                   key={i}
                   onChange={e => {

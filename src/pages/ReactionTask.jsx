@@ -8,7 +8,8 @@ const API = "http://127.0.0.1:8000/submit-result";
 
 export default function ReactionTask() {
   const navigate = useNavigate();
-  const [stimulus, setStimulus] = useState("");
+  const [stimulus, setStimulus] = useState("LEFT");
+
   const [timer, setTimer] = useState(10);
   const [finished, setFinished] = useState(false);
   const [hits, setHits] = useState(0);

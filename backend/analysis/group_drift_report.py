@@ -89,45 +89,45 @@ def main():
 
 if __name__ == '__main__':
     main()
-import sqlite3
-import pandas as pd
-import numpy as np
+# import sqlite3
+# import pandas as pd
+# import numpy as np
 
-def cognitive_health_score():
-    con = sqlite3.connect("neurovia.db")
+# def cognitive_health_score():
+#     con = sqlite3.connect("neurovia.db")
 
-    rt = pd.read_sql("""
-        SELECT reaction_time FROM test_logs
-        WHERE test_type='reaction_multi_color' AND completed=1
-    """, con)
+#     rt = pd.read_sql("""
+#         SELECT reaction_time FROM test_logs
+#         WHERE test_type='reaction_multi_color' AND completed=1
+#     """, con)
 
-    att = pd.read_sql("""
-        SELECT score FROM results WHERE test_type='attention'
-    """, con)
+#     att = pd.read_sql("""
+#         SELECT score FROM results WHERE test_type='attention'
+#     """, con)
 
-    comp = pd.read_sql("""
-        SELECT completed FROM test_logs
-    """, con)
+#     comp = pd.read_sql("""
+#         SELECT completed FROM test_logs
+#     """, con)
 
-    if len(rt)<5 or len(att)<5:
-        return {"status": "Not enough data"}
+#     if len(rt)<5 or len(att)<5:
+#         return {"status": "Not enough data"}
 
-    rt_score = max(0, 100 - (rt.reaction_time.mean() - 300) / 2)
-    att_score = min(100, att.score.mean()/5)
-    completion_rate = (comp.completed.sum()/len(comp))*100
+#     rt_score = max(0, 100 - (rt.reaction_time.mean() - 300) / 2)
+#     att_score = min(100, att.score.mean()/5)
+#     completion_rate = (comp.completed.sum()/len(comp))*100
 
-    consistency = 100 - (rt.reaction_time.std()/10)
+#     consistency = 100 - (rt.reaction_time.std()/10)
 
-    final = round(
-        0.4*rt_score +
-        0.3*att_score +
-        0.2*completion_rate +
-        0.1*consistency , 2)
+#     final = round(
+#         0.4*rt_score +
+#         0.3*att_score +
+#         0.2*completion_rate +
+#         0.1*consistency , 2)
 
-    return {
-        "final_score": final,
-        "reaction_component": round(rt_score,2),
-        "attention_component": round(att_score,2),
-        "completion_component": round(completion_rate,2),
-        "consistency_component": round(consistency,2)
-    }
+#     return {
+#         "final_score": final,
+#         "reaction_component": round(rt_score,2),
+#         "attention_component": round(att_score,2),
+#         "completion_component": round(completion_rate,2),
+#         "consistency_component": round(consistency,2)
+#     }
